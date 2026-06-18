@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>地址对交易次数统计</title>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+
+:root{
+  --primary:#6366f1;
+  --primary-light:#818cf8;
+  --primary-dark:#4f46e5;
+  --accent:#f59e0b;
+  --accent-light:#fbbf24;
+  --bg:#0b0f19;
+  --bg-card:#131a2e;
+  --bg-card-hover:#182032;
+  --bg-input:#0a0f1c;
+  --surface:#161e33;
+  --border:#1e2c45;
+  --border-hover:#334155;
+  --text:#e8ecf4;
+  --text-secondary:#8896b0;
+  --text-muted:#5a6988;
+  --danger:#ef4444;
+  --danger-hover:#dc2626;
+  --success:#22c55e;
+  --radius:12px;
+  --radius-sm:8px;
+  --shadow:0 1px 3px rgba(0,0,0,0.3),0 1px 2px rgba(0,0,0,0.2);
+  --shadow-lg:0 10px 40px rgba(0,0,0,0.4);
+  --transition:0.2s cubic-bezier(0.4,0,0.2,1);
+}
+
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  background:var(--bg);
+  color:var(--text);
+  min-height:100vh;
+  line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--border-hover)}
+
+/* Layout */
+.container{max-width:1200px;margin:0 auto;padding:32px 24px}
+
+/* Header */
+.header{
+  text-align:center;
+  padding:40px 0 32px;
+  position:relative;
+}
+.header::after{
+  content:'';
+  position:absolute;bottom:0;left:50%;transform:translateX(-50%);
+  width:80px;height:3px;
+  background:linear-gradient(90deg,var(--primary),var(--accent));
+  border-radius:2px;
+}
+.header-icon{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:64px;height:64px;border-radius:16px;
+  background:linear-gradient(135deg,var(--primary),#a855f7);
+  font-size:1.8rem;margin-bottom:16px;
+  box-shadow:0 8px 32px rgba(99,102,241,0.25);
+}
+.header h1{
+  font-size:1.8rem;font-weight:800;letter-spacing:-0.5px;
+  background:linear-gradient(135deg,var(--text),var(--primary-light));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;
+}
+.header .subtitle{
+  color:var(--text-secondary);font-size:0.95rem;margin-top:6px;
+}
+
+/* Upload Zone */
+.upload-zone{
+  border:2px dashed var(--border);
+  border-radius:var(--radius);
+  padding:48px 24px;
+  text-align:center;
+  background:var(--bg-card);
+  cursor:pointer;
+  transition:all var(--transition);
+  position:relative;
+  overflow:hidden;
+  margin-bottom:24px;
+}
+.upload-zone::before{
+  content:'';position:absolute;inset:0;
+  background:radial-gradient(600px circle at var(--mx,50%) var(--my,50%),rgba(99,102,241,0.08),transparent 50%);
+  opacity:0;transition:opacity 0.3s;
+}
+.upload-zone:hover::before,.upload-zone.drag-over::before{opacity:1}
+.upload-zone:hover,.upload-zone.drag-over{
+  border-color:var(--primary);
+  background:var(--bg-card-hover);
+  transform:translateY(-1px);
+  box-shadow:var(--shadow-lg);
+}
+.upload-zone .icon{
+  font-size:2.8rem;margin-bottom:12px;
+  display:inline-block;transition:transform 0.3s;
+}
+.upload-zone:hover .icon{transform:scale(1.1)}
+.upload-zone .hint{color:var(--text-secondary);font-size:0.95rem;line-height:1.7}
+.upload-zone .hint strong{color:var(--primary-light);font-weight:600}
+#fileInput{display:none}
+
+/* File List */
+.file-list{
+  background:var(--bg-card);border-radius:var(--radius);
+  padding:20px 24px;margin-bottom:24px;
+  border:1px solid var(--border);
+  box-shadow:var(--shadow);
+}
+.file-list-header{
+  display:flex;justify-content:space-between;align-items:center;
+  margin-bottom:12px;
+}
+.file-list-header h3{
+  font-size:0.95rem;font-weight:600;color:var(--text-secondary);
+  display:flex;align-items:center;gap:8px;
+}
+.file-list-header h3 .count-badge{
+  background:var(--primary);color:#fff;font-size:0.75rem;
+  padding:2px 10px;border-radius:10px;font-weight:700;
+}
+.file-item{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:10px 16px;background:var(--bg-input);border-radius:var(--radius-sm);
+  margin-bottom:8px;border:1px solid transparent;
+  transition:all var(--transition);
+}
+.file-item:hover{border-color:var(--border)}
+.file-item .name{
+  font-size:0.9rem;color:var(--text);
+  display:flex;align-items:center;gap:6px;
+}
+.file-item .name .file-icon{font-size:1.1rem}
+.file-item .info{
+  color:var(--text-muted);font-size:0.8rem;
+  background:var(--bg-card);padding:2px 10px;border-radius:6px;
+  margin-left:10px;
+}
+.file-item .remove{
+  background:transparent;color:var(--text-muted);border:1px solid var(--border);
+  padding:5px 14px;border-radius:6px;cursor:pointer;font-size:0.8rem;
+  transition:all var(--transition);
+}
+.file-item .remove:hover{
+  background:var(--danger);color:#fff;border-color:var(--danger);
+}
+.btn-clear{
+  background:transparent;color:var(--text-muted);
+  border:1px solid var(--border);padding:7px 16px;
+  border-radius:var(--radius-sm);cursor:pointer;font-size:0.85rem;
+  transition:all var(--transition);
+}
+.btn-clear:hover{color:var(--danger);border-color:var(--danger)}
+
+/* Column Map */
+.col-map{
+  background:var(--bg-card);border-radius:var(--radius);
+  padding:20px 24px;margin-bottom:24px;
+  display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;
+  border:1px solid var(--border);
+  box-shadow:var(--shadow);
+}
+.col-map label{
+  display:flex;flex-direction:column;gap:6px;
+  font-size:0.85rem;color:var(--text-secondary);font-weight:500;
+}
+.col-map select{
+  background:var(--bg-input);border:1px solid var(--border);
+  color:var(--text);padding:10px 14px;border-radius:var(--radius-sm);
+  font-size:0.9rem;min-width:180px;cursor:pointer;
+  transition:all var(--transition);
+  -webkit-appearance:none;appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238896b0' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'%3E%3C/path%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 12px center;
+  padding-right:36px;
+}
+.col-map select:hover{border-color:var(--border-hover)}
+.col-map select:focus{
+  outline:none;border-color:var(--primary);
+  box-shadow:0 0 0 3px rgba(99,102,241,0.15);
+}
+
+/* Buttons */
+.btn-primary{
+  background:linear-gradient(135deg,var(--primary),var(--primary-dark));
+  color:#fff;border:none;padding:10px 28px;
+  border-radius:var(--radius-sm);font-size:0.9rem;font-weight:600;
+  cursor:pointer;transition:all var(--transition);
+  box-shadow:0 2px 8px rgba(99,102,241,0.3);
+  display:inline-flex;align-items:center;gap:6px;
+}
+.btn-primary:hover{
+  transform:translateY(-1px);
+  box-shadow:0 4px 16px rgba(99,102,241,0.4);
+}
+.btn-primary:active{transform:translateY(0)}
+
+/* Result Section */
+.result-section{margin-top:8px}
+.stats-row{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+  gap:16px;margin-bottom:24px;
+}
+.stat-card{
+  background:var(--bg-card);border:1px solid var(--border);
+  border-radius:var(--radius);padding:20px;
+  box-shadow:var(--shadow);
+}
+.stat-card .stat-value{
+  font-size:1.8rem;font-weight:800;
+  background:linear-gradient(135deg,var(--primary-light),var(--accent-light));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;
+}
+.stat-card .stat-label{font-size:0.85rem;color:var(--text-muted);margin-top:4px}
+
+.result-header{
+  display:flex;justify-content:space-between;align-items:center;
+  margin-bottom:16px;flex-wrap:wrap;gap:12px;
+}
+.result-header h2{
+  font-size:1.15rem;font-weight:700;color:var(--text);
+  display:flex;align-items:center;gap:10px;
+}
+.result-header .badge{
+  font-size:0.75rem;padding:3px 10px;border-radius:6px;
+  font-weight:700;
+}
+.badge-pairs{background:rgba(99,102,241,0.15);color:var(--primary-light)}
+.badge-total{background:rgba(245,158,11,0.15);color:var(--accent-light)}
+.result-actions{display:flex;gap:8px}
+.btn-outline{
+  background:transparent;color:var(--text-secondary);
+  border:1px solid var(--border);padding:8px 16px;
+  border-radius:var(--radius-sm);cursor:pointer;font-size:0.85rem;
+  font-weight:500;transition:all var(--transition);
+  display:inline-flex;align-items:center;gap:6px;
+}
+.btn-outline:hover{
+  border-color:var(--primary);color:var(--primary-light);
+  background:rgba(99,102,241,0.08);
+}
+
+/* Table */
+.table-wrap{
+  background:var(--bg-card);border-radius:var(--radius);
+  overflow:hidden;border:1px solid var(--border);
+  box-shadow:var(--shadow);
+}
+table{
+  width:100%;border-collapse:collapse;
+}
+thead{background:linear-gradient(180deg,var(--bg-input),var(--bg-card))}
+th{
+  text-align:left;padding:14px 20px;color:var(--text-muted);
+  font-size:0.8rem;font-weight:600;text-transform:uppercase;
+  letter-spacing:0.5px;border-bottom:1px solid var(--border);
+}
+td{
+  padding:12px 20px;font-size:0.9rem;
+  border-top:1px solid rgba(30,44,69,0.5);
+  transition:background 0.15s;
+}
+tr:hover td{background:var(--bg-card-hover)}
+td.mono{
+  font-family:"JetBrains Mono","SF Mono","Fira Code","Cascadia Code",monospace;
+  font-size:0.8rem;letter-spacing:-0.2px;
+}
+.rank{color:var(--primary-light);font-weight:700;font-size:0.85rem}
+.rank.top{color:var(--accent)}
+.count{
+  font-weight:700;font-size:0.95rem;
+  background:linear-gradient(135deg,var(--accent-light),var(--accent));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;
+}
+.count.low{
+  background:linear-gradient(135deg,var(--text-secondary),var(--text-muted));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;
+}
+.address{color:var(--text);max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Pagination */
+.pagination{
+  display:flex;justify-content:center;align-items:center;
+  gap:4px;margin-top:20px;padding:16px 0;flex-wrap:wrap;
+}
+.pagination button{
+  background:var(--bg-card);color:var(--text-secondary);
+  border:1px solid var(--border);min-width:38px;height:38px;
+  border-radius:var(--radius-sm);cursor:pointer;font-size:0.85rem;
+  font-weight:500;transition:all var(--transition);
+  display:inline-flex;align-items:center;justify-content:center;
+}
+.pagination button:hover:not(:disabled):not(.active){
+  border-color:var(--primary);color:var(--primary-light);
+}
+.pagination button.active{
+  background:linear-gradient(135deg,var(--primary),var(--primary-dark));
+  color:#fff;border-color:transparent;font-weight:700;
+  box-shadow:0 2px 8px rgba(99,102,241,0.3);
+}
+.pagination button:disabled{opacity:0.3;cursor:not-allowed}
+.pagination .dots{color:var(--text-muted);padding:0 4px;font-size:0.85rem}
+.pagination select{
+  background:var(--bg-input);border:1px solid var(--border);
+  color:var(--text);padding:8px 12px;border-radius:var(--radius-sm);
+  font-size:0.85rem;margin-left:12px;cursor:pointer;
+  transition:border-color var(--transition);
+}
+.pagination select:hover{border-color:var(--border-hover)}
+
+/* Empty State */
+.empty-state{
+  text-align:center;padding:80px 20px;
+}
+.empty-state .icon{
+  font-size:3.5rem;margin-bottom:16px;
+  opacity:0.6;display:inline-block;
+}
+.empty-state p{color:var(--text-muted);font-size:1rem}
+
+/* Toast */
+.toast{
+  position:fixed;top:24px;right:24px;
+  background:var(--bg-card);color:var(--text);
+  padding:14px 24px;border-radius:var(--radius-sm);
+  font-weight:500;font-size:0.9rem;
+  border:1px solid var(--border);
+  box-shadow:0 8px 32px rgba(0,0,0,0.5);
+  z-index:999;opacity:0;transform:translateY(-12px);
+  transition:all 0.3s cubic-bezier(0.4,0,0.2,1);
+  pointer-events:none;
+  display:flex;align-items:center;gap:8px;
+}
+.toast.show{opacity:1;transform:translateY(0)}
+.toast.success{border-color:var(--success)}
+.toast.success .toast-icon{color:var(--success)}
+
+/* Responsive */
+@media(max-width:768px){
+  .container{padding:20px 16px}
+  .header h1{font-size:1.4rem}
+  .upload-zone{padding:32px 16px}
+  .col-map{flex-direction:column;align-items:stretch}
+  .col-map select{min-width:100%}
+  .stats-row{grid-template-columns:repeat(2,1fr)}
+  th,td{padding:10px 12px}
+  td.mono{font-size:0.72rem}
+  .address{max-width:120px}
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+<!-- Header -->
+<div class="header">
+  <div class="header-icon">📊</div>
+  <h1>地址对交易次数统计</h1>
+  <p class="subtitle">上传 CSV 文件，自动识别地址列，统计交易频次</p>
+</div>
+
+<!-- Upload -->
+<div class="upload-zone" id="dropZone">
+  <div class="icon">📁</div>
+  <div class="hint">拖拽 CSV 文件到此处，或 <strong>点击选择文件</strong></div>
+  <div class="hint" style="margin-top:4px;font-size:0.8rem;color:var(--text-muted)">支持一次选中多个文件 · 自动去重合并</div>
+</div>
+<input type="file" id="fileInput" accept=".csv,.txt" multiple>
+
+<!-- File List -->
+<div class="file-list" id="fileListSection" style="display:none">
+  <div class="file-list-header">
+    <h3>📋 已加载文件 <span class="count-badge" id="fileCount">0</span></h3>
+    <span style="color:var(--text-muted);font-size:0.8rem">共 <strong id="totalRows" style="color:var(--text)">0</strong> 条记录</span>
+  </div>
+  <div id="fileList"></div>
+  <button class="btn-clear" onclick="clearAll()" style="margin-top:12px">🗑 清空全部</button>
+</div>
+
+<!-- Column Mapping -->
+<div class="col-map" id="colMap" style="display:none">
+  <label>📤 发送方列<select id="colFrom"></select></label>
+  <label>📥 接收方列<select id="colTo"></select></label>
+  <button class="btn-primary" onclick="analyze()">⚡ 开始统计</button>
+</div>
+
+<!-- Empty State -->
+<div class="empty-state" id="emptyState">
+  <div class="icon">📂</div>
+  <p>上传 CSV 文件开始统计</p>
+</div>
+
+<!-- Results -->
+<div class="result-section" id="resultSection" style="display:none">
+  <div class="stats-row">
+    <div class="stat-card">
+      <div class="stat-value" id="resPairs">0</div>
+      <div class="stat-label">唯一地址对</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value" id="resTotal">0</div>
+      <div class="stat-label">总交易记录</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value" id="resTop">-</div>
+      <div class="stat-label">最高频次</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value" id="resFiles">0</div>
+      <div class="stat-label">已合并文件</div>
+    </div>
+  </div>
+
+  <div class="result-header">
+    <h2>
+      📋 统计结果
+      <span class="badge badge-pairs" id="badgePairs">0 对</span>
+      <span class="badge badge-total" id="badgeTotal">0 条</span>
+    </h2>
+    <div class="result-actions">
+      <button class="btn-outline" onclick="doExport()">📥 导出 Excel</button>
+      <button class="btn-outline" onclick="doExportTxt()">📝 导出文本</button>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:60px">排名</th><th style="width:80px">次数</th><th>地址 A</th><th>地址 B</th></tr></thead>
+      <tbody id="resultBody"></tbody>
+    </table>
+  </div>
+
+  <div class="pagination" id="pagination"></div>
+</div>
+
+</div>
+
+<div class="toast" id="toast"><span class="toast-icon"></span><span class="toast-text"></span></div>
+
+<script>
+// ===== Upload & Parse =====
+var allFiles=[],allHeaders=[];
+var DZ=document.getElementById('dropZone'),FI=document.getElementById('fileInput');
+
+DZ.onclick=function(){FI.click()};
+DZ.ondragover=function(e){e.preventDefault();DZ.classList.add('drag-over')};
+DZ.ondragleave=function(){DZ.classList.remove('drag-over')};
+DZ.ondrop=function(e){e.preventDefault();DZ.classList.remove('drag-over');loadFiles(e.dataTransfer.files)};
+FI.onchange=function(){loadFiles(FI.files);FI.value=''};
+
+// Mouse position tracking for upload zone glow
+DZ.onmousemove=function(e){
+  var r=DZ.getBoundingClientRect();
+  DZ.style.setProperty('--mx',(e.clientX-r.left)+'px');
+  DZ.style.setProperty('--my',(e.clientY-r.top)+'px');
+};
+
+function loadFiles(files){
+  for(var i=0;i<files.length;i++){
+    var f=files[i];
+    if(!/\.(csv|txt)$/i.test(f.name)) continue;
+    var r=new FileReader();
+    r.onload=(function(name){
+      return function(e){
+        var rows=parseCSV(e.target.result);
+        if(!rows.length) return;
+        var idx=-1;
+        for(var j=0;j<allFiles.length;j++){if(allFiles[j].name===name){idx=j;break}}
+        if(idx>=0) allFiles.splice(idx,1);
+        allFiles.push({name:name,rows:rows,count:rows.length});
+        updateUI();
+        toast('✅ '+name+' ('+rows.length+' 条)','success');
+      };
+    })(f.name);
+    r.readAsText(f,'UTF-8');
+  }
+}
+
+function parseCSV(t){
+  t=t.replace(/\r\n/g,'\n').replace(/\r/g,'\n');
+  var lines=t.split('\n').filter(function(l){return l.trim()});
+  if(lines.length<2) return [];
+  var headers=parseLine(lines[0]);
+  var data=[];
+  for(var i=1;i<lines.length;i++){
+    var vals=parseLine(lines[i]);
+    if(!vals.length) continue;
+    var row={};
+    for(var j=0;j<headers.length;j++) row[headers[j]]=j<vals.length?vals[j].trim():'';
+    data.push(row);
+  }
+  var allKeys={};
+  for(var k=0;k<allHeaders.length;k++) allKeys[allHeaders[k]]=true;
+  for(var h=0;h<headers.length;h++) allKeys[headers[h]]=true;
+  allHeaders=Object.keys(allKeys);
+  return data;
+}
+
+function parseLine(line){
+  var r=[],cur='',q=false;
+  for(var i=0;i<line.length;i++){
+    var ch=line[i];
+    if(q){if(ch=='"'){if(line[i+1]=='"'){cur+='"';i++}else q=false}else cur+=ch}
+    else{if(ch=='"') q=true;else if(ch===','){r.push(cur);cur=''}else cur+=ch}
+  }
+  r.push(cur);
+  return r;
+}
+
+// ===== UI =====
+function updateUI(){
+  var sec=document.getElementById('fileListSection');
+  if(!allFiles.length){
+    sec.style.display='none';
+    document.getElementById('colMap').style.display='none';
+    document.getElementById('resultSection').style.display='none';
+    document.getElementById('emptyState').style.display='block';
+    return;
+  }
+  sec.style.display='block';
+  document.getElementById('emptyState').style.display='none';
+  document.getElementById('fileCount').textContent=allFiles.length;
+  document.getElementById('resFiles').textContent=allFiles.length;
+
+  var total=0,html='';
+  for(var i=0;i<allFiles.length;i++){
+    total+=allFiles[i].count;
+    html+='<div class="file-item">';
+    html+='<div><span class="name"><span class="file-icon">📄</span> '+esc(allFiles[i].name)+'</span><span class="info">'+allFiles[i].count+' 条</span></div>';
+    html+='<button class="remove" onclick="rm('+i+')">移除</button></div>';
+  }
+  document.getElementById('fileList').innerHTML=html;
+  document.getElementById('totalRows').textContent=total;
+  updateCols();
+  document.getElementById('colMap').style.display='flex';
+}
+
+function rm(i){allFiles.splice(i,1);if(!allFiles.length)allHeaders=[];updateUI()}
+function clearAll(){allFiles=[];allHeaders=[];updateUI()}
+
+function updateCols(){
+  var from=document.getElementById('colFrom'),to=document.getElementById('colTo');
+  from.innerHTML='';to.innerHTML='';
+  for(var i=0;i<allHeaders.length;i++){
+    from.innerHTML+='<option value="'+esc(allHeaders[i])+'">'+esc(allHeaders[i])+'</option>';
+    to.innerHTML+='<option value="'+esc(allHeaders[i])+'">'+esc(allHeaders[i])+'</option>';
+  }
+  var fm=null,tm=null;
+  for(var i=0;i<allHeaders.length;i++){
+    var l=allHeaders[i].toLowerCase();
+    if(l==='from'||l==='sender'||l==='发送方')fm=allHeaders[i];
+    if(l==='to'||l==='receiver'||l==='接收方')tm=allHeaders[i];
+  }
+  if(fm)from.value=fm;
+  if(tm)to.value=tm;
+  if(allHeaders.length===2){from.value=allHeaders[0];to.value=allHeaders[1]}
+}
+
+// ===== Analyze =====
+function analyze(){
+  var cf=document.getElementById('colFrom').value,ct=document.getElementById('colTo').value;
+  if(!cf||!ct) return;
+  var rows=[];
+  for(var i=0;i<allFiles.length;i++){
+    for(var j=0;j<allFiles[i].rows.length;j++){
+      var r=allFiles[i].rows[j];
+      var from=(r[cf]||'').trim(),to=(r[ct]||'').trim();
+      if(from&&to) rows.push({from:from,to:to});
+    }
+  }
+  if(!rows.length){toast('⚠️ 无有效数据');return}
+
+  var map={};
+  for(var i=0;i<rows.length;i++){
+    var a=rows[i].from,b=rows[i].to;
+    var key=a<b?a+'###'+b:b+'###'+a;
+    if(!map[key]) map[key]={a:a<b?a:b,b:a<b?b:a,n:0};
+    map[key].n++;
+  }
+
+  var sorted=[];
+  for(var k in map) sorted.push(map[k]);
+  sorted.sort(function(a,b){return b.n-a.n});
+
+  window._res={sorted:sorted,total:rows.length};
+  window._page=1;window._psize=15;
+
+  document.getElementById('resultSection').style.display='block';
+  document.getElementById('resPairs').textContent=sorted.length;
+  document.getElementById('resTotal').textContent=rows.length;
+  document.getElementById('resTop').textContent=sorted.length?sorted[0].n:'-';
+  document.getElementById('badgePairs').textContent=sorted.length+' 对';
+  document.getElementById('badgeTotal').textContent=rows.length+' 条';
+
+  renderPage();
+  document.getElementById('resultSection').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+function renderPage(){
+  var res=window._res;if(!res)return;
+  var ps=window._psize||15,cp=window._page||1;
+  var tp=Math.ceil(res.sorted.length/ps);
+  var start=(cp-1)*ps;
+  var items=res.sorted.slice(start,start+ps);
+  var maxN=res.sorted.length?res.sorted[0].n:1;
+
+  var h='';
+  for(var i=0;i<items.length;i++){
+    var rank=start+i+1;
+    var isTop=rank<=3;
+    var isLow=items[i].n<=1;
+    h+='<tr>';
+    h+='<td class="rank'+(isTop?' top':'')+'">#'+rank+'</td>';
+    h+='<td class="count'+(isLow?' low':'')+'">'+items[i].n+'</td>';
+    h+='<td class="mono address" title="'+esc(items[i].a)+'">'+esc(items[i].a)+'</td>';
+    h+='<td class="mono address" title="'+esc(items[i].b)+'">'+esc(items[i].b)+'</td>';
+    h+='</tr>';
+  }
+  document.getElementById('resultBody').innerHTML=h;
+
+  if(tp<=1){document.getElementById('pagination').innerHTML='';return}
+
+  var ph='<button onclick="gp('+(cp-1)+')" '+(cp<=1?'disabled':'')+'>◀</button>';
+  for(var i=1;i<=tp;i++){
+    if(i===1||i===tp||(i>=cp-2&&i<=cp+2)){
+      ph+='<button class="'+(i===cp?'active':'')+'" onclick="gp('+i+')">'+i+'</button>';
+    }else{
+      var last=ph.slice(-4);
+      if(last!=='dots') ph+='<span class="dots">…</span>';
+    }
+  }
+  ph+='<button onclick="gp('+(cp+1)+')" '+(cp>=tp?'disabled':'')+'>▶</button>';
+  ph+='<select onchange="cps(this.value)">';
+  ph+='<option value="15" '+(ps===15?'selected':'')+'>15条/页</option>';
+  ph+='<option value="30" '+(ps===30?'selected':'')+'>30条/页</option>';
+  ph+='<option value="50" '+(ps===50?'selected':'')+'>50条/页</option>';
+  ph+='<option value="100" '+(ps===100?'selected':'')+'>100条/页</option>';
+  ph+='<option value="'+res.sorted.length+'" '+(ps>=res.sorted.length?'selected':'')+'>全部</option>';
+  ph+='</select>';
+  document.getElementById('pagination').innerHTML=ph;
+}
+
+function gp(n){
+  var tp=Math.ceil(window._res.sorted.length/(window._psize||15));
+  if(n<1||n>tp)return;
+  window._page=n;renderPage();
+  document.getElementById('resultSection').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function cps(s){window._psize=parseInt(s);window._page=1;renderPage()}
+
+// ===== Export =====
+function doExport(){
+  var res=window._res;if(!res)return;
+  var h='<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">';
+  h+='<head><meta charset="UTF-8"></head><body>';
+  h+='<table>';
+  h+='<col width="60"><col width="80"><col width="360"><col width="360">';
+  h+='<tr><th height="21" style="border:1px solid #000">排名</th><th height="21" style="border:1px solid #000">交易次数</th><th height="21" style="border:1px solid #000">地址A</th><th height="21" style="border:1px solid #000">地址B</th></tr>';
+  for(var i=0;i<res.sorted.length;i++){
+    h+='<tr>';
+    h+='<td height="21" style="border:1px solid #000">'+(i+1)+'</td>';
+    h+='<td height="21" style="border:1px solid #000">'+res.sorted[i].n+'</td>';
+    h+='<td height="21" style="border:1px solid #000">'+res.sorted[i].a+'</td>';
+    h+='<td height="21" style="border:1px solid #000">'+res.sorted[i].b+'</td>';
+    h+='</tr>';
+  }
+  h+='</table></body></html>';
+  download(h,'地址对统计结果.xls','application/vnd.ms-excel');
+  toast('✅ Excel 已导出','success');
+}
+
+function doExportTxt(){
+  var res=window._res;if(!res)return;
+  var now=new Date().toLocaleString('zh-CN');
+  var lines=[];
+  lines.push('='.repeat(80));
+  lines.push('地址对交易次数统计');
+  lines.push('统计时间: '+now);
+  lines.push('总记录数: '+res.total);
+  lines.push('唯一地址对: '+res.sorted.length);
+  lines.push('='.repeat(80));
+  lines.push('');
+  lines.push('排名  交易次数    地址A                                      地址B');
+  lines.push('----  ----------  ----------------------------------------  ----------------------------------------');
+  for(var i=0;i<res.sorted.length;i++){
+    var p=res.sorted[i];
+    lines.push(pad(String(i+1),4)+'  '+pad(String(p.n),10)+'  '+pad(p.a,40)+'  '+pad(p.b,40));
+  }
+  lines.push('');
+  lines.push('='.repeat(80));
+  lines.push('汇总: 唯一地址对 '+res.sorted.length+' 对');
+  lines.push('='.repeat(80));
+  download(lines.join('\n'),'地址对统计结果.txt','text/plain;charset=utf-8');
+  toast('✅ 文本已导出','success');
+}
+
+// ===== Utils =====
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function pad(s,n){while(s.length<n)s+=' ';return s}
+function download(content,filename,mime){var b=new Blob([content],{type:mime}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=filename;a.click();URL.revokeObjectURL(u)}
+function toast(msg,type){
+  var el=document.getElementById('toast');
+  var icon=el.querySelector('.toast-icon');
+  icon.textContent=type==='success'?'✅':'';
+  el.querySelector('.toast-text').textContent=msg;
+  el.className='toast'+(type?' '+type:'');
+  el.classList.add('show');
+  clearTimeout(el._tid);
+  el._tid=setTimeout(function(){el.classList.remove('show')},2200);
+}
+</script>
+</body>
+</html>
